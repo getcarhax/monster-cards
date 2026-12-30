@@ -692,6 +692,7 @@ main#app{padding:10px 10px 44px}.top,.market .top,.nestroom .top,.smithy>.top{ga
 @media(max-width:860px){.ending.won{gap:1vh;padding-bottom:56px;box-sizing:border-box}.ending.won .star{--s:min(10vh,84px)}.ending.won .shout{font-size:13vw}.ending .going{gap:6px;flex-direction:column}.ending .going .rib{font-size:27px;padding-top:9px;padding-bottom:13px}.ending.won .haul{height:12vh}.ending.won .haul img{width:14vh;height:14vh}}
 .ending .tale{display:block;text-align:center}
 @media(max-width:860px){.ending.won .mvp{display:none}.ending.won{padding-top:14px}}
+#fgo:disabled{pointer-events:none}.gauge{touch-action:manipulation}
 </style>
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-title" content="Monster Cards"><meta name="theme-color" content="#0b0612"><meta name="robots" content="noindex">
 </head><body><main id="app"></main>
@@ -2039,6 +2040,7 @@ window.SOUNDS = {"tap":["AAAAHGZ0eXBNNEEgAAAAAE00QSBtcDQyaXNvbQAAA0ptb292AAAAbG1
     tear: p => { rec('take', { v: 0.7 + 0.4 * p, rate: 0.9 + 0.5 * p, from: 0.15 + 0.4 * ((p * 7) % 1), d: 0.09, i: 1 }); air(0.06, { v: 0.05 + 0.06 * p, f: 2600, to: 5200, peak: 0.3, echo: 0 }); }, rip: () => { rec('rip', { v: 0.95, rate: 1, echo: 0.1 }); rec('take', { v: 0.5, at: 0.12 }); air(0.4, { v: 0.14, f: 600, to: 5200, at: 0.05 }); run(harp, [C, Gn, C * 2], 0.06, { v: 0.08, at: 0.12 }); },
     flip: t => { const n = t || 0, d = [0.3, 0.34, 0.6, 0.95, 1.1][n]; rec('page', { v: 0.55, rate: 1.1, i: 1 }); rec('slide', { v: 0.4, rate: 1.15, d: 0.3 }); air(d, { v: 0.1 + 0.03 * n, f: 350, to: 2600, peak: 0.8 }); if (n > 1) for (let i = 0; i < n * 2 - 1; i++) rec('page', { v: 0.42, rate: 1.2 + 0.07 * i, at: d * (0.22 + i * 0.13), i: 2 }); },
     rise: ms => { const d = (ms || 700) / 1000; pad([C / 4, Gn / 4], { v: 0.13, d: d * 0.3, a: d * 0.85, from: 220, to: 3200, bend: 1.5 }); air(d, { v: 0.13, f: 300, to: 5200, peak: 0.93 }); },
+    tap: n => { if (on()) thock(0, 0.3 + 0.02 * Math.min(n || 0, 8), (0.86 + 0.035 * Math.min(n || 0, 10)) * (0.98 + Math.random() * 0.04)); }, // a finger on the spinning wheel, a little higher while you keep going
     talk: f => { const t = on() && ctx.currentTime, g = t && ctx.createGain(); if (!g) return; send(g, 0.1); osc('triangle', (f || 300) * (0.94 + Math.random() * 0.14), t, 0.004, 0.055, 0.11, g); }, // one syllable
     // opening a pack climbs in key: every extra card starts higher and adds a layer
     step: s => { const u = up(s); bell(C / 2 * u, { v: 0.2, d: 1.1, echo: 0.6 }); thump(105, 0.3, 0.3 + 0.08 * s); run(harp, [C * u, Gn * u].concat(s > 2 ? [C * 2 * u, E * 2 * u] : []), 0.07, { v: 0.09 + 0.015 * s, at: 0.1 }); if (s > 1) pad([C / 4 * u, Gn / 4 * u], { v: 0.05 + 0.025 * s, d: 0.8 }); if (s > 2) sparkle(3 * s, { u, at: 0.2 }); },
@@ -3406,6 +3408,24 @@ Thing: paper=white, pattern=fibres, shape=cut, border=thin, circle=thin, fill=em
     }
     return { crown, tabs, crowns, mastery, albums, news, acts: { crowns, mastery, albums, gclaim: (...id) => take(id.join(':')), gshiny: el => picking && take(picking, el) } };
   };
+})(window);
+</script>
+<script>// Tapping a wheel while it spins: a soft thock and a tiny nudge, nothing else. The result was decided before the wheel moved.
+(function (root) {
+  'use strict';
+  let n = 0, last = 0, spam = false; const REST = 420; // a pause this long ends a run of taps
+  const spinning = () => [...document.querySelectorAll('.gauge:not(.still):not(.hit):not(.out)')].find(g => { const k = g.querySelector('.needle'); return k && k.getAnimations().some(a => a.playState === 'running'); });
+  const button = e => { const b = e.target.closest && e.target.closest('button,a,input,select'); return b && !b.disabled; };
+  document.addEventListener('pointerdown', e => {
+    if (e.button > 0) return; const now = performance.now(), g = spinning(); if (spam && now - last > REST) spam = false;
+    if (!g) { if (spam) last = now; return; } if (button(e)) return;
+    n = now - last < REST ? n + 1 : 0; last = now; spam = true; if (root.Sfx) root.Sfx.play('tap', n);
+    if (document.documentElement.classList.contains('calm')) return; const way = n % 2 ? 1 : -1;
+    g.animate([{ transform: 'none' }, { transform: `scale(.972) rotate(${way * 1.1}deg)`, offset: 0.28 }, { transform: `scale(1.008) rotate(${way * -0.35}deg)`, offset: 0.66 }, { transform: 'none' }], { duration: 170, easing: 'ease-out', composite: 'add' });
+  }, true);
+  // taps left over when the wheel stops do not press whatever appears under the finger
+  document.addEventListener('click', e => { if (!spam) return; if (spinning()) { if (button(e)) return; } else if (performance.now() - last > REST) { spam = false; return; } e.preventDefault(); e.stopPropagation(); }, true);
+  root.Wheel = { spinning };
 })(window);
 </script>
 <script>// The three pictures of the ending, painted pixel by pixel: the door home, the throne, and a window on a rainy Tuesday.
