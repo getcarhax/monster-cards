@@ -914,6 +914,18 @@ window.ART = {
     }
     q.putImageData(data, 0, 0); const url = cv.toDataURL(); byUrl[url] = cv; return url;
   }
+  const FLAME = { fire: 'ffe27a ff8a2a c8281a', nature: 'f0ffa0 8ae83a 2a8a2e', storm: 'ffffff ffe84a e09a10', water: 'e8ffff 5ad0ff 1a62d8', shadow: 'f6c8ff b45cff 5a1aa8', holy: 'ffffff ffeeb0 e8a83a' };
+  const evolved = {}; // the grown form: the same monster, standing in a flame of its own element, with the light of it on its edges
+  function grow(sp, el, shiny, k) {
+    const from = root.Sprites.url(sp, el, shiny), im = byUrl[from], N = 88, a = document.createElement('canvas'); a.width = a.height = N; const q = a.getContext('2d', { willReadFrequently: true }); q.imageSmoothingEnabled = false; q.drawImage(im, 0, 0, N, N); const d = q.getImageData(0, 0, N, N), p = d.data, on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && p[(y * N + x) * 4 + 3] > 90, C = FLAME[el].split(' ').map(h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)));
+    const far = new Uint8Array(N * N).fill(99); let wave = []; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (on(x, y)) { far[y * N + x] = 0; wave.push([x, y]); }
+    for (let r = 1; r < 5; r++) { const next = []; wave.forEach(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([i, j]) => { const X = x + i, Y = y + j; if (X >= 0 && Y >= 0 && X < N && Y < N && far[Y * N + X] === 99) { far[Y * N + X] = r; next.push([X, Y]); } })); wave = next; }
+    const out = q.createImageData(N, N), o = out.data, put = (x, y, c) => { if (x < 0 || y < 0 || x >= N || y >= N) return; const i = (y * N + x) * 4; if (o[i + 3]) return; o[i] = c[0]; o[i + 1] = c[1]; o[i + 2] = c[2]; o[i + 3] = 255; }; let seed = sp.length * 97 + el.length; const r = () => (seed = (seed * 16807 + 11) % 2147483647) / 2147483647;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const f = far[y * N + x]; if (f && f < 4) put(x, y, C[f - 1]); }
+    for (let x = 1; x < N - 1; x += 3 + Math.floor(r() * 3)) { let y = 0; while (y < N && far[y * N + x] > 3) y++; if (y >= N - 14) continue; const h = 4 + Math.floor(r() * 9), lean = r() < 0.5 ? -1 : 1; for (let j = 0; j < h; j++) { const w = j < h * 0.45 ? 1 : 0, c = C[j < h * 0.4 ? 1 : 2]; for (let i = -w; i <= w; i++) put(x + i + (j > h * 0.6 ? lean : 0), y - j, c); } } // tongues of flame along its back
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (on(x, y)) { const i = (y * N + x) * 4, rim = !on(x, y - 1) || !on(x - 1, y) || !on(x + 1, y), lit = !rim && (!on(x, y - 2) || !on(x, y - 3)); for (let c = 0; c < 3; c++) o[i + c] = rim ? 18 + p[i + c] * 0.25 : lit ? p[i + c] + (C[0][c] - p[i + c]) * 0.5 : Math.min(255, p[i + c] * 1.08); o[i + 3] = 255; }
+    q.putImageData(out, 0, 0); const url = a.toDataURL(); byUrl[url] = a; return evolved[k] = url;
+  }
    // load early so fights never start blank
   const boxes = {}; // where the drawing sits inside its square, so feet touch the ground and small drawings are not tiny
   function box(sp, el) {
@@ -924,9 +936,9 @@ window.ART = {
   root.Sprites = {
     box, pic: url => byUrl[url], // the loaded picture behind an address, for drawing cards
     ready: Promise.all(Object.keys(root.ART).map(k => new Promise(ok => { const im = new Image(); im.onload = im.onerror = ok; im.src = root.ART[k]; pics[k] = byUrl[root.ART[k]] = im; }))),
-    url: (sp, el, shiny) => { if (!shiny && root.ART[`${sp}:${el}`]) return root.ART[`${sp}:${el}`]; const k = sp + el + !!shiny; return cache[k] || (cache[k] = paint(sp, el, shiny)); },
+    url: (sp, el, shiny, evo) => { if (evo) { const k = sp + el + !!shiny; return evolved[k] || grow(sp, el, shiny, k); } if (!shiny && root.ART[`${sp}:${el}`]) return root.ART[`${sp}:${el}`]; const k = sp + el + !!shiny; return cache[k] || (cache[k] = paint(sp, el, shiny)); },
     // The run's journey: it starts in the meadow, then every world has its own picture.
-    scene: stage => stage === 'void' ? `url(${root.StoryArt.url('void')})` : typeof stage === 'string' ? `var(--a-scene-${stage})` : stage < 1 ? 'var(--a-meadow)' : `var(--a-scene-${['nature', 'storm', 'shadow'][Math.floor(stage / 4) % 3]})`,
+    scene: stage => stage === 'void' ? `url(${root.StoryArt.url('void')})` : typeof stage === 'string' ? `var(--a-scene-${stage})` : stage < 1 ? 'var(--a-meadow)' : `var(--a-scene-${['nature', 'storm', 'shadow'][Math.floor(stage / 3) % 3]})`,
   };
 })(window);
 </script>
@@ -1020,7 +1032,7 @@ window.ART = {
   // ---------- on the page: <canvas class="mv" data-m="species|element|shiny"> ----------
   const live = document.getElementsByClassName('mv'), calm = () => document.documentElement.classList.contains('calm'), eco = () => document.documentElement.classList.contains('eco'); let on = false, n = 0;
   function draw(c, now) {
-    if (!c.m) { const [sp, el, sh] = c.dataset.m.split('|'); c.m = { sp, url: root.Sprites.url(sp, el, sh === '1'), off: (n++ * 0.37) % 1, q: c.getContext('2d') }; c.m.q.imageSmoothingEnabled = false; }
+    if (!c.m) { const [sp, el, sh, ev] = c.dataset.m.split('|'); c.m = { sp, url: root.Sprites.url(sp, el, sh === '1', ev === '1'), off: (n++ * 0.37) % 1, q: c.getContext('2d') }; c.m.q.imageSmoothingEnabled = false; }
     const m = c.m; if (m.pose && now > m.until) m.pose = null; const f = m.pose || (calm() || eco() ? 0 : step(now / 1000, m.sp, m.off)); if (f === m.f) return; const im = frame(m.url, m.sp, f); if (!im) return;
     m.f = f; m.q.clearRect(0, 0, c.width, c.height); m.q.drawImage(im, 0, 0, c.width, c.height);
   }
@@ -1037,7 +1049,7 @@ window.ART = {
   }
   root.Moves = {
     frame, step, burst, attack: sp => kind(sp)[3], floats: sp => !!kind(sp)[4],
-    tag: (c, name = '', cls = '') => `<canvas class="mv ${cls} ${kind(c.sp)[4] ? 'floats' : ''}" width="264" height="264" data-m="${c.sp}|${c.el}|${+!!c.shiny}" ${name ? `role="img" aria-label="${name}"` : 'aria-hidden="true"'}></canvas>`,
+    tag: (c, name = '', cls = '') => `<canvas class="mv ${cls} ${kind(c.sp)[4] ? 'floats' : ''}" width="264" height="264" data-m="${c.sp}|${c.el}|${+!!c.shiny}|${+!!c.form}" ${name ? `role="img" aria-label="${name}"` : 'aria-hidden="true"'}></canvas>`,
     pose: (c, f, ms) => { if (c && c.m && !calm()) { c.m.pose = f; c.m.until = performance.now() + ms; } },
     crop: (url, sp, f, base) => { const s = source(url), k = s && 'c' + s.id + '|' + f; if (!s) return base; if (done.has(k)) return done.get(k); const fr = frame(url, sp, f), v = document.createElement('canvas'); v.width = base.width; v.height = base.height; v.getContext('2d').drawImage(fr, -s.l, -s.t); done.set(k, v); return v; }, // the same piece of a frame that a card uses
   };
